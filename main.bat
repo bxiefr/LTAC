@@ -1,271 +1,281 @@
 @echo off
-title LTAC
-color 4
+setlocal enabledelayedexpansion
+set "CURRENT_VERSION=__VERSION__"
+if "%CURRENT_VERSION%"=="__VERSION__" set "CURRENT_VERSION=dev"
+title LTAC %CURRENT_VERSION%
+color 0B
 
-rem ----[ Administrator Control ]----
 net session >nul 2>&1
 if %errorlevel% neq 0 (
+    color 0C
     echo.
-    echo ######## ########  ########   #######  ########  
-    echo ##       ##     ## ##     ## ##     ## ##     ## 
-    echo ##       ##     ## ##     ## ##     ## ##     ## 
-    echo ######   ########  ########  ##     ## ########  
-    echo ##       ##   ##   ##   ##   ##     ## ##   ##   
-    echo ##       ##    ##  ##    ##  ##     ## ##    ##  
-    echo ######## ##     ## ##     ##  #######  ##     ## 
+    echo [ERROR] Administrator privileges required.
+    echo Run this script as administrator.
     echo.
-    echo.
-    echo ####### ERROR: ADMINISTRATOR PRIVILEGES REQUIRED #########
-    echo This script must be run as administrator to work properly!
-    echo ##########################################################
-    echo.
-    echo.
-    echo Press any key to exit.
     pause >nul
     exit /b 1
 )
 
+set "REPO_OWNER=bxiefr"
+set "REPO_NAME=LTAC"
+set "SERVER_LIST_URL=https://raw.githubusercontent.com/bxiefr/LTAC/main/kms-servers.txt"
+set "SERVER_CACHE=%TEMP%\ltac_servers.txt"
+set "ACTIVE_SERVER="
+set "SERVER_COUNT=0"
+
+call :LOAD_SERVERS
+
 :MENU
-color 3
+color 0B
 cls
+echo.
+echo   ==========================================
+echo         LTAC %CURRENT_VERSION% by scropool
+echo   ==========================================
+echo   Active KMS Server : !ACTIVE_SERVER!
+echo   Loaded Servers    : !SERVER_COUNT!
+echo   ------------------------------------------
+echo   [1] Activate
+echo   [2] Activation Status
+echo   [3] Delete Current KMS Product Key
+echo   [4] Change KMS Server (List + Custom)
+echo   [5] Test KMS Server (Ping + TCP 1688)
+echo   [6] Reload Server List from GitHub
+echo   [7] Check for Updates
+echo   [8] Exit
+echo   ==========================================
+echo.
+set /p "CHOICE=Choice (1-8): "
+
+if "%CHOICE%"=="1" goto ACTIVATE
+if "%CHOICE%"=="2" goto STATUS
+if "%CHOICE%"=="3" goto DEL_KEY
+if "%CHOICE%"=="4" goto CHANGE_SERVER
+if "%CHOICE%"=="5" goto TEST_SERVER
+if "%CHOICE%"=="6" goto RELOAD_SERVERS
+if "%CHOICE%"=="7" goto CHECK_UPDATE
+if "%CHOICE%"=="8" exit /b 0
 
 echo.
-echo         LTAC v1.5.6 by scropool
-echo.
-echo         1. Activate
-echo         2. Activation status
-echo         3. Delete Current KMS Product Key
-echo         4. Change KMS Server
-echo         5. Test KMS Server
-echo         6. Check for Updates
-echo.
-echo         7. Exit
-echo.
-
-set /p choice=Choice (1-7): 
-
-if "%choice%" == "" (
-    echo Invalid choice! Please enter a number between 1 and 7.
-    pause >nul
-    goto MENU
-)
-
-if "%choice%"=="1" (
-    goto ACT
-)
-if "%choice%"=="2" (
-    goto STAT
-)
-if "%choice%"=="3" (
-    goto DEL
-)
-if "%choice%"=="4" (
-    goto CHANGE
-)
-if "%choice%"=="5" (
-    goto TEST
-)
-if "%choice%"=="6" (
-    goto UPDATE
-)
-if "%choice%"=="7" (
-    goto EXIT
-)
-
-echo Wrong choice! Please try again.
+echo Invalid choice.
 pause >nul
 goto MENU
 
-:ACT
-rem ----[ Activation Waiting ]----
-echo.
-echo Please Wait..
-echo.
-ping localhost -n 3 >nul
+:LOAD_SERVERS
+set "SERVER_COUNT=0"
+if exist "%SERVER_CACHE%" del /q "%SERVER_CACHE%" >nul 2>&1
 
-rem ---[ Setting Keys ]---
-set keys=M7XTQ-FN8P6-TTKYV-9D4CC-J462D WNMTR-4C88C-JK8YV-HQ7T2-76DF9 DCPHK-NFMTC-H88MJ-PFHPY-QJ4BJ
-
-for %%k in (%keys%) do (
-    echo Trying key %%k...
-	echo.
-    cscript //nologo %windir%\system32\slmgr.vbs /ipk %%k >nul 2>&1
-    if %errorlevel% equ 0 (
-        echo Key %%k successfully set!
-		echo.
-        set key_set=true
-        goto SET_SERVER
+curl -fsSL "%SERVER_LIST_URL%" -o "%SERVER_CACHE%" >nul 2>&1
+if %errorlevel% equ 0 (
+    for /f "usebackq tokens=* delims=" %%S in ("%SERVER_CACHE%") do (
+        set "LINE=%%S"
+        set "LINE=!LINE: =!"
+        if not "!LINE!"=="" (
+            set /a SERVER_COUNT+=1
+            set "SRV_!SERVER_COUNT!=!LINE!"
+        )
     )
 )
 
-if not defined key_set (
-    echo.
-    echo An error occurred while setting the keys!
-    pause >nul
-    goto MENU
+if !SERVER_COUNT! equ 0 (
+    set "SERVER_COUNT=3"
+    set "SRV_1=kms.digiboy.ir"
+    set "SRV_2=kms.lotro.cc"
+    set "SRV_3=kms8.MSGuides.com"
 )
 
-:SET_SERVER
-rem ---[ Setting KMS Server ]---
-if not defined new_server (
-    set new_server=kms.digiboy.ir
+if "!ACTIVE_SERVER!"=="" (
+    set "ACTIVE_SERVER=!SRV_1!"
 )
-cscript //nologo %windir%\system32\slmgr.vbs /skms %new_server% >nul 2>&1
-if %errorlevel% neq 0 (
-    echo.
-    echo An error occurred while setting up the KMS server!
-    pause >nul
-    goto MENU
-)
+goto :EOF
 
-rem ---[ Activation ]---
-cscript //nologo %windir%\system32\slmgr.vbs /ato >nul 2>&1
-if %errorlevel% neq 0 (
-    echo.
-    echo The activation process failed!
-    pause >nul
-    goto MENU
-)
-
-ping localhost -n 2 >nul
-echo Activation was successfully completed!
-echo.
-echo Press any key to MENU
-pause >nul
-goto MENU
-
-:STAT
-rem ---[ Activation Status ]---
-slmgr /dlv
-pause >nul
-goto MENU
-
-:CHANGE
+:RELOAD_SERVERS
 cls
 echo.
-echo       Change KMS Server
+echo Fetching KMS server list from GitHub...
+set "ACTIVE_SERVER="
+call :LOAD_SERVERS
+echo Loaded !SERVER_COUNT! servers. Active server: !ACTIVE_SERVER!
 echo.
-echo       1. kms.digiboy.ir (online server) # Default
-echo       2. kms.lotro.cc (offline server)
-echo       3. kms8.MSGuides.com (offline server)
-echo.
-set /p choice=Choice (1-3):
-
-if "%choice%" == "1" (
-    set new_server=kms.digiboy.ir
-) else if "%choice%" == "2" (
-    set new_server=kms.lotro.cc
-) else if "%choice%" == "3" (
-    set new_server=kms8.MSGuides.com
-) else (
-    echo.
-    echo Invalid choice!
-    pause >nul
-    goto CHANGE
-)
-
-echo.
-echo KMS server successfully changed to %new_server% this server will be used for next activation.
-echo.
-echo Press any key to MENU
 pause >nul
 goto MENU
 
-:TEST
+:ACTIVATE
 cls
 echo.
-echo       Test KMS Server
-echo.
-echo       Enter the KMS server to test:
-echo.
-set /p test_server=
+echo Preparing activation...
+set "KEYS=M7XTQ-FN8P6-TTKYV-9D4CC-J462D WNMTR-4C88C-JK8YV-HQ7T2-76DF9 DCPHK-NFMTC-H88MJ-PFHPY-QJ4BJ"
+set "KEY_SET=0"
 
-if "%test_server%" == "" (
-    echo Invalid server address!
+for %%K in (%KEYS%) do (
+    if !KEY_SET! equ 0 (
+        echo Trying key %%K...
+        cscript //nologo "%windir%\system32\slmgr.vbs" /ipk %%K >nul 2>&1
+        if !errorlevel! equ 0 (
+            echo Key %%K set successfully.
+            set "KEY_SET=1"
+        )
+    )
+)
+
+if !KEY_SET! equ 0 (
     echo.
-    echo Press any key to MENU
+    echo Failed to install product key.
     pause >nul
     goto MENU
 )
 
-echo.
-echo Testing %test_server%...
-ping %test_server% -n 3 >nul
-if %errorlevel% neq 0 (
-    echo.
-    echo The KMS server %test_server% is not reachable!
-    echo.
-    echo Press any key to MENU
-    pause >nul
-    goto MENU
+set "ACTIVATED=0"
+
+for /L %%I in (1,1,!SERVER_COUNT!) do (
+    if !ACTIVATED! equ 0 (
+        set "TRY_SRV=!SRV_%%I!"
+        if "%%I"=="1" if not "!ACTIVE_SERVER!"=="" set "TRY_SRV=!ACTIVE_SERVER!"
+        echo Trying KMS server: !TRY_SRV!
+        cscript //nologo "%windir%\system32\slmgr.vbs" /skms "!TRY_SRV!" >nul 2>&1
+        if !errorlevel! equ 0 (
+            cscript //nologo "%windir%\system32\slmgr.vbs" /ato >nul 2>&1
+            if !errorlevel! equ 0 (
+                set "ACTIVE_SERVER=!TRY_SRV!"
+                set "ACTIVATED=1"
+            )
+        )
+    )
 )
 
-echo.
-echo The KMS server %test_server% is reachable.
-echo.
-echo Press any key to MENU
-pause >nul
-goto MENU
-
-:UPDATE
-rem ----[ Update Check ]----
-echo.
-echo Checking for updates...
-curl -s https://api.github.com/repos/scropool/LTAC/releases/latest > latest_version.txt
-
-if %errorlevel% neq 0 (
+if !ACTIVATED! equ 1 (
     echo.
-    echo Error: curl command failed. Please ensure curl is installed and accessible.
-    pause >nul
-    goto MENU
-)
-
-findstr /i "tag_name" latest_version.txt > nul
-if %errorlevel% neq 0 (
-    echo.
-    echo Error: Failed to parse the latest version from the GitHub API response.
-    pause >nul
-    goto MENU
-)
-
-for /f "tokens=2 delims=: " %%i in ('findstr /i "tag_name" latest_version.txt') do set latest_version=%%i
-set latest_version=%latest_version:~1,-2%
-
-set current_version=v1.5.6
-
-if not "%latest_version%"=="%current_version%" (
-    echo.
-    echo New version available: %latest_version%
-    echo Please visit https://github.com/scropool/LTAC/releases to download the latest version.
-    echo.
-    del latest_version.txt
-    echo Press any key to MENU
-    pause >nul
-    goto MENU
+    echo Activation completed via !ACTIVE_SERVER!.
 ) else (
     echo.
-    echo You are using the latest version: %current_version%.
-    echo.
-    del latest_version.txt
-    echo Press any key to MENU
-    pause >nul
-    goto MENU
-)
-
-:DEL
-rem ---[ Remove Key ]---
-cscript //nologo %windir%\system32\slmgr.vbs /upk >nul 2>&1
-if %errorlevel% neq 0 (
-    echo.
-    echo An error occurred while removing the key!
-    pause >nul
-    goto MENU
+    echo Activation failed across all configured KMS servers.
 )
 
 echo.
-echo The current KMS product key has been deleted.
 pause >nul
 goto MENU
 
-:EXIT
-exit /b 0
+:STATUS
+cls
+echo.
+cscript //nologo "%windir%\system32\slmgr.vbs" /dlv
+echo.
+pause >nul
+goto MENU
+
+:DEL_KEY
+cls
+echo.
+cscript //nologo "%windir%\system32\slmgr.vbs" /upk
+if %errorlevel% neq 0 (
+    echo.
+    echo Failed to remove key.
+) else (
+    echo.
+    echo Current product key deleted.
+)
+echo.
+pause >nul
+goto MENU
+
+:CHANGE_SERVER
+cls
+echo.
+echo   Select KMS Server
+echo   ----------------
+for /L %%I in (1,1,!SERVER_COUNT!) do (
+    echo   [%%I] !SRV_%%I!
+)
+set /a CUSTOM_IDX=SERVER_COUNT+1
+echo   [!CUSTOM_IDX!] Custom server address
+echo.
+set /p "SRV_SEL=Choice (1-!CUSTOM_IDX!): "
+
+if "!SRV_SEL!"=="!CUSTOM_IDX!" (
+    set /p "CUSTOM_ADDR=Enter KMS server: "
+    if not "!CUSTOM_ADDR!"=="" (
+        set "ACTIVE_SERVER=!CUSTOM_ADDR!"
+        echo.
+        echo Active KMS server set to !ACTIVE_SERVER!.
+        pause >nul
+        goto MENU
+    )
+)
+
+for /L %%I in (1,1,!SERVER_COUNT!) do (
+    if "!SRV_SEL!"=="%%I" (
+        set "ACTIVE_SERVER=!SRV_%%I!"
+        echo.
+        echo Active KMS server set to !ACTIVE_SERVER!.
+        pause >nul
+        goto MENU
+    )
+)
+
+echo.
+echo Invalid selection.
+pause >nul
+goto CHANGE_SERVER
+
+:TEST_SERVER
+cls
+echo.
+set /p "TARGET_SRV=Server to test [!ACTIVE_SERVER!]: "
+if "!TARGET_SRV!"=="" set "TARGET_SRV=!ACTIVE_SERVER!"
+
+echo.
+echo Pinging !TARGET_SRV!...
+ping -n 2 "!TARGET_SRV!" >nul 2>&1
+if %errorlevel% equ 0 (
+    echo [OK] Ping reachable.
+) else (
+    echo [WARN] Ping unreachable or blocked.
+)
+
+echo Testing TCP 1688 on !TARGET_SRV!...
+powershell -NoProfile -Command "$c = New-Object System.Net.Sockets.TcpClient; $r = $c.BeginConnect('!TARGET_SRV!', 1688, $null, $null); if ($r.AsyncWaitHandle.WaitOne(3000, $false)) { try { $c.EndConnect($r); Write-Output '[OK] TCP 1688 open.' } catch { Write-Output '[FAIL] TCP 1688 refused.' } } else { Write-Output '[FAIL] TCP 1688 timeout.' }; $c.Close()"
+
+echo.
+pause >nul
+goto MENU
+
+:CHECK_UPDATE
+cls
+echo.
+echo Checking GitHub releases...
+set "REL_JSON=%TEMP%\ltac_latest.json"
+if exist "%REL_JSON%" del /q "%REL_JSON%" >nul 2>&1
+
+curl -fsSL "https://api.github.com/repos/bxiefr/LTAC/releases/latest" -o "%REL_JSON%" >nul 2>&1
+if %errorlevel% neq 0 (
+    echo Failed to reach GitHub API.
+    if exist "%REL_JSON%" del /q "%REL_JSON%" >nul 2>&1
+    pause >nul
+    goto MENU
+)
+
+set "LATEST_TAG="
+for /f "usebackq tokens=2 delims=:, " %%T in (`findstr /i "\"tag_name\"" "%REL_JSON%"`) do (
+    set "LATEST_TAG=%%~T"
+)
+
+if exist "%REL_JSON%" del /q "%REL_JSON%" >nul 2>&1
+
+if "!LATEST_TAG!"=="" (
+    echo Could not parse release tag.
+    pause >nul
+    goto MENU
+)
+
+echo Current : %CURRENT_VERSION%
+echo Latest  : !LATEST_TAG!
+
+if /i not "!LATEST_TAG!"=="%CURRENT_VERSION%" (
+    echo Update available: https://github.com/bxiefr/LTAC/releases/latest
+) else (
+    echo You are on the latest version.
+)
+
+echo.
+pause >nul
+goto MENU
