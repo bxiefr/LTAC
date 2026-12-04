@@ -41,9 +41,15 @@ jobs:
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.VERSION }}"
-          $batContent = Get-Content -Path "$PWD\ltac.bat" -Raw
+          $sourceBat = Get-ChildItem -Path "$PWD" -Filter "*.bat" -Recurse | Select-Object -First 1
+          if (-not $sourceBat) {
+            throw "No .bat file found in repository."
+          }
+
+          $batContent = Get-Content -Path $sourceBat.FullName -Raw
           $batContent = $batContent.Replace("__VERSION__", $ver)
-          Set-Content -Path "$PWD\ltac.bat" -Value $batContent -Encoding ASCII
+          $stagedBat = "$PWD\ltac.bat"
+          Set-Content -Path $stagedBat -Value $batContent -Encoding ASCII
 
           $exeName = "LTAC-$ver.exe"
           $sed = @"
