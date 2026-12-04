@@ -74,8 +74,8 @@ jobs:
           InstallPrompt=
           DisplayLicense=
           FinishMessage=
-          TargetName=$outExe
-          FriendlyName=LTAC $ver
+          TargetName="$outExe"
+          FriendlyName="LTAC $ver"
           AppLaunched=cmd.exe /c ltac.bat
           PostInstallCmd=<None>
           AdminQuietInstCmd=
@@ -84,7 +84,7 @@ jobs:
           [Strings]
           FILE0="ltac.bat"
           [SourceFiles]
-          SourceFiles0=$pkgDir\
+          SourceFiles0="$pkgDir\"
           [SourceFiles0]
           %FILE0%=
           "@
