@@ -37,7 +37,7 @@ jobs:
           }
           "VERSION=$ver" >> $env:GITHUB_OUTPUT
 
-      - name: Inject version and package EXE
+      - name: Inject version and build EXE
         shell: pwsh
         run: |
           $ver = "${{ steps.meta.outputs.VERSION }}"
@@ -46,57 +46,71 @@ jobs:
             throw "No .bat file found in repository."
           }
 
-          $pkgDir = Join-Path $env:RUNNER_TEMP "ltac_pkg"
-          New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
-
           $batContent = Get-Content -Path $sourceBat.FullName -Raw
           $batContent = $batContent.Replace("__VERSION__", $ver)
-          $stagedBat = Join-Path $pkgDir "ltac.bat"
-          Set-Content -Path $stagedBat -Value $batContent -Encoding ASCII
+          $batB64 = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($batContent))
 
           $exeName = "LTAC-$ver.exe"
-          $outExe = Join-Path $pkgDir $exeName
-          $sedPath = Join-Path $pkgDir "build.sed"
+          $outExe = "$PWD\$exeName"
+          $csPath = "$env:RUNNER_TEMP\ltac_launcher.cs"
 
-          $sed = @"
-          [Version]
-          Class=IEXPRESS
-          SEDVersion=3
-          [Options]
-          PackagePurpose=InstallApp
-          ShowInstallProgramWindow=0
-          HideExtractAnimation=1
-          UseLongFileName=1
-          InsideCompressed=0
-          CAB_FixedSize=0
-          CAB_ResvCodeSigning=0
-          RebootMode=N
-          InstallPrompt=
-          DisplayLicense=
-          FinishMessage=
-          TargetName="$outExe"
-          FriendlyName="LTAC $ver"
-          AppLaunched=cmd.exe /c ltac.bat
-          PostInstallCmd=<None>
-          AdminQuietInstCmd=
-          UserQuietInstCmd=
-          SourceFiles=SourceFiles
-          [Strings]
-          FILE0="ltac.bat"
-          [SourceFiles]
-          SourceFiles0="$pkgDir\"
-          [SourceFiles0]
-          %FILE0%=
+          $csCode = @"
+          using System;
+          using System.Diagnostics;
+          using System.IO;
+          using System.Text;
+
+          namespace LtacLauncher
+          {
+              class Program
+              {
+                  static int Main()
+                  {
+                      string b64 = "$batB64";
+                      byte[] raw = Convert.FromBase64String(b64);
+                      string scriptText = Encoding.UTF8.GetString(raw);
+                      string tempBat = Path.Combine(Path.GetTempPath(), "ltac_run_" + Guid.NewGuid().ToString("N") + ".bat");
+                      File.WriteAllText(tempBat, scriptText, Encoding.ASCII);
+
+                      ProcessStartInfo psi = new ProcessStartInfo();
+                      psi.FileName = "cmd.exe";
+                      psi.Arguments = "/c \"" + tempBat + "\"";
+                      psi.UseShellExecute = true;
+
+                      try
+                      {
+                          using (Process proc = Process.Start(psi))
+                          {
+                              if (proc != null)
+                              {
+                                  proc.WaitForExit();
+                                  return proc.ExitCode;
+                              }
+                          }
+                      }
+                      finally
+                      {
+                          try { if (File.Exists(tempBat)) File.Delete(tempBat); } catch { }
+                      }
+
+                      return 0;
+                  }
+              }
+          }
           "@
-          Set-Content -Path $sedPath -Value $sed -Encoding ASCII
 
-          & iexpress.exe /N /Q $sedPath
-          if (-not (Test-Path $outExe)) {
-            Get-Content $sedPath
-            throw "iexpress did not produce $outExe"
+          Set-Content -Path $csPath -Value $csCode -Encoding UTF8
+
+          $csc = Get-ChildItem -Path "$env:WINDIR\Microsoft.NET\Framework64" -Filter "csc.exe" -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($csc) {
+            & $csc.FullName /nologo /target:exe /out:$outExe $csPath
+          } else {
+            Add-Type -TypeDefinition $csCode -OutputAssembly $outExe -OutputType ConsoleApplication
           }
 
-          Copy-Item -Path $outExe -Destination "$PWD\$exeName" -Force
+          if (-not (Test-Path $outExe)) {
+            throw "Failed to compile $outExe"
+          }
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
