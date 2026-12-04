@@ -46,12 +46,18 @@ jobs:
             throw "No .bat file found in repository."
           }
 
+          $pkgDir = Join-Path $env:RUNNER_TEMP "ltac_pkg"
+          New-Item -ItemType Directory -Path $pkgDir -Force | Out-Null
+
           $batContent = Get-Content -Path $sourceBat.FullName -Raw
           $batContent = $batContent.Replace("__VERSION__", $ver)
-          $stagedBat = "$PWD\ltac.bat"
+          $stagedBat = Join-Path $pkgDir "ltac.bat"
           Set-Content -Path $stagedBat -Value $batContent -Encoding ASCII
 
           $exeName = "LTAC-$ver.exe"
+          $outExe = Join-Path $pkgDir $exeName
+          $sedPath = Join-Path $pkgDir "build.sed"
+
           $sed = @"
           [Version]
           Class=IEXPRESS
@@ -68,7 +74,7 @@ jobs:
           InstallPrompt=
           DisplayLicense=
           FinishMessage=
-          TargetName=$PWD\$exeName
+          TargetName=$outExe
           FriendlyName=LTAC $ver
           AppLaunched=cmd.exe /c ltac.bat
           PostInstallCmd=<None>
@@ -78,15 +84,19 @@ jobs:
           [Strings]
           FILE0="ltac.bat"
           [SourceFiles]
-          SourceFiles0=$PWD
+          SourceFiles0=$pkgDir\
           [SourceFiles0]
           %FILE0%=
           "@
-          Set-Content -Path "$PWD\build.sed" -Value $sed -Encoding ASCII
-          iexpress.exe /N /Q "$PWD\build.sed"
-          if (-not (Test-Path "$PWD\$exeName")) {
-            throw "EXE build failed"
+          Set-Content -Path $sedPath -Value $sed -Encoding ASCII
+
+          & iexpress.exe /N /Q $sedPath
+          if (-not (Test-Path $outExe)) {
+            Get-Content $sedPath
+            throw "iexpress did not produce $outExe"
           }
+
+          Copy-Item -Path $outExe -Destination "$PWD\$exeName" -Force
 
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
