@@ -30,7 +30,7 @@ color 0B
 cls
 echo.
 echo   ==========================================
-echo         LTAC %CURRENT_VERSION% by scropool
+echo         LTAC %CURRENT_VERSION% by bxiefr
 echo   ==========================================
 echo   Active KMS Server : !ACTIVE_SERVER!
 echo   Loaded Servers    : !SERVER_COUNT!
